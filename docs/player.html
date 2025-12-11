@@ -1,0 +1,583 @@
+<!-- Modal for annotation fretboard editing -->
+<div id="fretboardModal" class="d-none position-fixed top-0 start-0 w-100 h-100" style="background:rgba(0,0,0,.55); z-index:1100; backdrop-filter:blur(3px);">
+  <div class="position-absolute top-50 start-50 translate-middle" style="width:min(500px,96%);">
+    <div class="card shadow-lg" style="background:#1d232b; border:1px solid #2c3642;">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <h6 class="m-0">Edit Fretboard</h6>
+        <button type="button" class="btn-soft btn-compact" data-accent="rose" id="fretboardModalClose">✕</button>
+      </div>
+      <div class="card-body d-flex flex-column gap-2">
+        <div id="fretboardModalInteractive" class="fretboard-pane" style="min-height:160px;"></div>
+        <div id="fretboardArticulationBuilder" class="small d-flex flex-column gap-2 mt-2">
+          <div class="d-flex flex-wrap gap-3">
+            <div class="d-flex flex-column gap-1">
+              <strong>Duration</strong>
+              <div class="d-flex flex-wrap gap-2" id="nbDurationGroup">
+                <label><input type="radio" name="nbDur" value="" checked> none</label>
+                <label><input type="radio" name="nbDur" value="w"> whole</label>
+                <label><input type="radio" name="nbDur" value="h"> half</label>
+                <label><input type="radio" name="nbDur" value="q"> quarter</label>
+                <label><input type="radio" name="nbDur" value="8"> 8th</label>
+                <label><input type="radio" name="nbDur" value="16"> 16th</label>
+                <label><input type="radio" name="nbDur" value="32"> 32nd</label>
+                <label class="ms-2"><input type="checkbox" id="nbDurDotted"> dotted</label>
+              </div>
+            </div>
+            <div class="d-flex flex-column gap-1">
+              <strong>Articulation</strong>
+              <div class="d-flex flex-wrap gap-2" id="nbArticGroup">
+                <label><input type="radio" name="nbArtic" value="" checked> none</label>
+                <label><input type="radio" name="nbArtic" value="h"> hammer (h)</label>
+                <label><input type="radio" name="nbArtic" value="p"> pull (p)</label>
+                <label><input type="radio" name="nbArtic" value="t"> tap (t)</label>
+                <label><input type="radio" name="nbArtic" value="s"> slide (s)</label>
+                <label><input type="radio" name="nbArtic" value="v"> vibrato (v)</label>
+                <label><input type="radio" name="nbArtic" value="V"> wide vibrato (V)</label>
+                <label><input type="radio" name="nbArtic" value="b"> bend (b)</label>
+              </div>
+              <div class="d-flex align-items-center gap-2 mt-1" id="nbBendTargetWrap" style="display:none;">
+                <span class="text-secondary">Bend to fret:</span>
+                <input type="number" min="0" max="30" id="nbBendTarget" class="form-control form-control-sm" style="width:70px;" />
+              </div>
+            </div>
+            <div class="d-flex flex-column gap-1">
+              <strong>Attack</strong>
+              <div class="d-flex flex-wrap gap-2" id="nbAttackGroup">
+                <label><input type="radio" name="nbAttack" value="" checked> none</label>
+                <label><input type="radio" name="nbAttack" value="u"> up (u)</label>
+                <label><input type="radio" name="nbAttack" value="d"> down (d)</label>
+              </div>
+            </div>
+            <div class="d-flex flex-column gap-1">
+              <strong>Other</strong>
+              <div class="d-flex flex-wrap gap-2">
+                <label><input type="checkbox" id="nbMuted"> muted (X)</label>
+              </div>
+            </div>
+          </div>
+          <div class="d-flex align-items-center justify-content-between mt-1">
+            <input id="nbPreviewInput" class="form-control form-control-sm text-info bg-dark" placeholder="(select a fret)" title="Editable note token (auto-filled; you can override manually)" />
+            <button type="button" id="nbInsertBtn" class="btn-soft btn-compact" data-accent="mint">Insert Note</button>
+          </div>
+        </div>
+        <div class="d-flex justify-content-end gap-2 mt-2">
+          <button id="fretboardModalCancel" class="btn-soft btn-compact" data-accent="lav" type="button">Cancel</button>
+          <button id="fretboardModalSave" class="btn-soft btn-compact" data-accent="mint" type="button">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>NoteWorthy – Player</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" type="image/png" href="Designer.png">
+  <link rel="apple-touch-icon" href="Designer.png">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <div class="d-flex flex-column vh-100" id="playerStaticRoot">
+    <nav class="navbar navbar-expand-sm py-1">
+      <div class="container-fluid align-items-start gap-2">
+        <a class="navbar-brand d-flex align-items-center gap-2" href="./index.html">
+          <img src="Designer.png" alt="" class="header-logo" style="height:28px;width:auto;">
+          NoteWorthy
+        </a>
+        <span id="mediaNavTitle" class="navbar-text small text-truncate media-nav-title" style="max-width:320px;" title="" data-bind="filename">(no file loaded)</span>
+        <!-- Top navigation removed (File/Edit/Help) per UI simplification -->
+        <ul class="navbar-nav me-auto mb-2 mb-lg-0"></ul>
+      </div>
+    </nav>
+    <main class="flex-grow-1 overflow-hidden">
+      <div class="container-fluid h-100 py-2 d-flex flex-column" id="playerRoot">
+        <div id="mobileSectionNav" class="mobile-section-nav" role="tablist" aria-label="Player sections">
+          <button type="button" class="mobile-section-nav-btn active" data-target="mediaPanel" role="tab" aria-controls="mediaPanel" aria-selected="true">Media</button>
+          <button type="button" class="mobile-section-nav-btn" data-target="futurePanel" role="tab" aria-controls="futurePanel" aria-selected="false">Fretboard</button>
+          <button type="button" class="mobile-section-nav-btn" data-target="annotationsPanel" role="tab" aria-controls="annotationsPanel" aria-selected="false">Annotations</button>
+        </div>
+        <div id="playerSplit" class="h-100 flex-grow-1 player-layout player-grid unified-scroll" style="min-height:0;">
+          <div class="player-left h-100 player-col-left" id="mediaPanel" data-mobile-panel="mediaPanel" data-mobile-active="true">
+            <details id="videoPanel" class="module-card d-flex flex-column collapsible-module" data-module="video" open>
+              <summary class="d-flex align-items-center justify-content-between gap-2" style="list-style:none; cursor:pointer;">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <span class="collapse-arrow" aria-hidden="true">▾</span>
+                  <h3 class="h6 m-0">Media</h3>
+                </div>
+              </summary>
+              <div class="video-shell ratio ratio-16x9">
+                <video id="video" class="w-100 h-100" src="" preload="metadata" playsinline></video>
+              </div>
+            </details>
+          </div>
+          <div id="splitDivider" class="split-divider" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize panels"></div>
+          <div class="player-right h-100 annotations-col player-col-right">
+            <details class="module-card d-flex flex-column fretboard-module" data-module="fretboard" id="futurePanel" data-mobile-panel="futurePanel">
+              <summary class="fretboard-header d-flex align-items-center justify-content-between gap-2" id="fretboardHeader" style="list-style:none; cursor:pointer;">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <span class="collapse-arrow" aria-hidden="true">▾</span>
+                  <h3 class="h6 m-0">Fretboard</h3>
+                  <select id="fretCountSelect" class="form-select form-select-sm fret-select" title="Max fret" style="width:auto; min-width:70px;">
+                    <option value="20" selected>20</option>
+                    <option value="21">21</option>
+                    <option value="22">22</option>
+                    <option value="23">23</option>
+                    <option value="24">24</option>
+                  </select>
+                  <button id="directAnnotBtn" class="btn-soft" data-accent="lav" data-active="false" title="Direct annotation mode: click fret to instantly create annotation at playhead">Direct Ann: Off</button>
+                </div>
+                <span class="badge bg-dark-subtle future-badge" id="chordModeBadge" title="Hold Shift / Ctrl to build chords">TAB</span>
+              </summary>
+              <div class="fretboard-body d-flex flex-column mt-2">
+                <div class="fretboard-tabs flex-shrink-0 mb-2 d-flex gap-2 align-items-center flex-wrap">
+                  <button class="btn-soft" data-accent="sky" id="tabInteractive" data-active="true" style="font-size:.6rem;">Interactive</button>
+                  <button class="btn-soft" data-accent="lav" id="tabPlayback" data-active="false" style="font-size:.6rem;">Playback</button>
+                </div>
+                <div class="fretboard-wrapper flex-grow-1 position-relative d-flex flex-column">
+                  <div id="fretboardInteractive" class="fretboard-pane" aria-label="Interactive fretboard"></div>
+                  <div id="fretboardPlayback" class="fretboard-pane d-none" aria-label="Playback fretboard"></div>
+                  <div class="fretboard-hint small text-secondary mt-2" id="fretboardInteractiveHint">(Static) Click = note. Logic coming soon.</div>
+                  <div class="fretboard-hint small text-secondary mt-2 d-none" id="fretboardPlaybackHint">Playback highlights (static stub).</div>
+                </div>
+              </div>
+            </details>
+            <details id="annotationsPanel" class="module-card d-flex flex-column flex-grow collapsible-module" data-module="annotations" data-mobile-panel="annotationsPanel" open>
+              <summary class="d-flex align-items-center justify-content-between mb-2 flex-shrink-0" style="list-style:none; cursor:pointer;">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <span class="collapse-arrow" aria-hidden="true">▾</span>
+                  <h3 class="h6 m-0">Annotations</h3>
+                </div>
+                <div class="dropdown annotation-filter-dropdown">
+                  <button class="btn-soft btn-compact dropdown-toggle" type="button" id="annotationFilterToggle" data-bs-toggle="dropdown" aria-expanded="false" title="Filter annotation types">Filter</button>
+                  <div class="dropdown-menu p-2 small" aria-labelledby="annotationFilterToggle" style="min-width:240px;">
+                    <div class="fw-bold mb-1">Show Types</div>
+                    <div class="form-check form-switch mb-1">
+                      <input class="form-check-input" type="checkbox" id="annFilterBars" data-annfilter="bar" checked>
+                      <label class="form-check-label" for="annFilterBars">Bars |, ||</label>
+                    </div>
+                    <div class="form-check form-switch mb-1">
+                      <input class="form-check-input" type="checkbox" id="annFilterPlaceholder" data-annfilter="placeholder" checked>
+                      <label class="form-check-label" for="annFilterPlaceholder">Placeholder</label>
+                    </div>
+                    <div class="form-check form-switch mb-1">
+                      <input class="form-check-input" type="checkbox" id="annFilterNotes" data-annfilter="note" checked>
+                      <label class="form-check-label" for="annFilterNotes">Notes [note]</label>
+                    </div>
+                    <div class="form-check form-switch mb-1">
+                      <input class="form-check-input" type="checkbox" id="annFilterChordPlace" data-annfilter="chordplaceholder" checked>
+                      <label class="form-check-label" for="annFilterChordPlace">Chord Placeholder (chord)</label>
+                    </div>
+                    <div class="form-check form-switch mb-1">
+                      <input class="form-check-input" type="checkbox" id="annFilterFretTokens" data-annfilter="fret" checked>
+                      <label class="form-check-label" for="annFilterFretTokens">Fret Tokens 7/2</label>
+                    </div>
+                    <div class="form-check form-switch mb-2">
+                      <input class="form-check-input" type="checkbox" id="annFilterChordGroups" data-annfilter="chordgroup" checked>
+                      <label class="form-check-label" for="annFilterChordGroups">Chord Groups (7/2.9/3)</label>
+                    </div>
+                    <div class="form-check form-switch mb-2">
+                      <input class="form-check-input" type="checkbox" id="annFilterChordText" data-annfilter="chordtext" checked>
+                      <label class="form-check-label" for="annFilterChordText">Chord Text Symbols</label>
+                    </div>
+                    <button id="annFilterAllBtn" class="btn-soft btn-compact me-1" data-accent="sky">All</button>
+                    <button id="annFilterNoneBtn" class="btn-soft btn-compact" data-accent="rose">None</button>
+                  </div>
+                </div>
+              </summary>
+              <div class="annotationListWrapper flex-grow-1">
+                <ul id="annotationList" class="rounded"></ul>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </main>
+    <footer class="footer toolbar-footer small py-2" role="contentinfo" aria-label="Application Toolbar">
+      <div id="appToolbar" class="app-toolbar container-fluid d-flex flex-wrap align-items-center gap-2">
+        <span class="text-secondary me-2 d-none d-md-inline">Offline</span>
+        <button id="playPauseToggle" class="btn-soft btn-compact" data-accent="lav" title="Play/Pause"><i class="bi bi-play-fill"></i></button>
+        <button id="stopBtn" class="btn-soft btn-compact" data-accent="lav" title="Stop / Reset"><i class="bi bi-stop-fill"></i></button>
+        <button id="zoomToggleBtn" class="btn-soft btn-compact" data-accent="sky" title="Zoom loop / reset zoom"><i class="bi bi-zoom-in"></i></button>
+        <button id="noteCreateBtn" class="btn-soft btn-compact" data-accent="mint" title="Add Note (N)"><i class="bi bi-music-note-beamed"></i></button>
+        <button id="chordCreateBtn" class="btn-soft btn-compact" data-accent="mint" title="Add Chord Text (C)"><i class="bi bi-fonts"></i></button>
+        <button id="shortcutsToggleBtn" class="btn-soft btn-compact active" data-accent="peach" title="Keyboard Shortcuts: On (click to toggle)"><i class="bi bi-keyboard"></i></button>
+        <button id="moveEnableBtn" class="btn-soft btn-compact" data-accent="sky" title="Enable one-time move for selected annotation"><i class="bi bi-arrows-move"></i></button>
+        <button id="autoBarBtn" class="btn-soft btn-compact" data-accent="mint" title="Auto-generate remaining bars (requires 10 consistent bars)" disabled><i class="bi bi-magic"></i></button>
+        <button id="openVexModal" class="btn-soft btn-compact" data-accent="mint" title="Open Tab Editor (T)"><i class="bi bi-file-music"></i></button>
+        <!-- Snap Grid controls -->
+        <button id="snapGridToggleBtn" class="btn-soft btn-compact" data-accent="sky" title="Enable/Disable snap-to-grid (ALT drag when enabled)"><i class="bi bi-grid-3x3"></i></button>
+        <select id="snapSubdivisionSelect" class="form-select form-select-sm" title="Grid subdivision (beats per bar)" style="width:auto; min-width:70px;">
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4" selected>4</option>
+          <option value="6">6</option>
+          <option value="8">8</option>
+          <option value="12">12</option>
+          <option value="16">16</option>
+          <option value="24">24</option>
+          <option value="32">32</option>
+        </select>
+        <button id="snapModeToggleBtn" class="btn-soft btn-compact" data-accent="lav" title="Mode: Manual (click to toggle Adaptive)"><i class="bi bi-sliders"></i></button>
+        <span id="snapGridStatus" class="small text-secondary" title="Snap Grid status"></span>
+        <!-- Bar lead offset moved to context menu (right-click background) -->
+        <div class="d-flex align-items-center gap-1 speed-control me-2">
+          <label for="speedSlider" class="m-0 visually-hidden">Speed</label>
+          <input type="range" id="speedSlider" min="0.2" max="2.0" step="0.01" value="1.00" style="width:120px;" aria-label="Playback Speed">
+          <span class="badge speed-badge" id="speedBadge" title="Click to type value"><span id="speedVal">1.00</span>x</span>
+        </div>
+        <span class="badge bg-dark-subtle" style="background:#222;">A:<span id="loopA">-</span> B:<span id="loopB">-</span></span>
+        <button id="settingsMenuBtn" class="btn-soft btn-compact" data-accent="lav" title="Settings & Help"><i class="bi bi-gear"></i></button>
+        <span class="text-secondary small ms-auto me-3" id="helpHintInline">Press <strong>H</strong> for help</span>
+        <span id="status" class="text-secondary small"></span>
+        <button id="openMidiPlayer" class="btn-soft btn-compact" data-accent="mint" title="Open VexTab MIDI Player"><i class="bi bi-soundwave"></i></button>
+      </div>
+      <!-- Waveform / Audio Graph - full width below toolbar -->
+      <div id="waveRegion" class="wave-block position-relative d-flex flex-column w-100 px-2 pb-2">
+        <canvas id="waveCanvas" class="w-100"></canvas>
+        <!-- Snap Grid overlay container (lines injected dynamically) -->
+        <div id="snapGridOverlay" class="position-absolute top-0 start-0 w-100 h-100" style="pointer-events:none; z-index:25;"></div>
+        <!-- Overview (full track) miniature canvas -->
+        <canvas id="waveOverviewCanvas" class="w-100" style="height:32px;"></canvas>
+      </div>
+    </footer>
+    <!-- Mobile Quick Actions (shown only on narrow screens) -->
+    <div id="mobileQuickBtns" class="mobile-quick-btns">
+      <button id="mNoteBtn" class="btn-soft" data-accent="mint" title="Add Note"><i class="bi bi-music-note-beamed"></i></button>
+      <button id="mChordBtn" class="btn-soft" data-accent="lav" title="Add Chord"><i class="bi bi-fonts"></i></button>
+      <button id="mTabBtn" class="btn-soft" data-accent="sky" title="Tab Editor"><i class="bi bi-file-music"></i></button>
+      <button id="mHelpBtn" class="btn-soft" data-accent="peach" title="Help / Overview"><i class="bi bi-question-circle"></i></button>
+    </div>
+  </div>
+  <!-- Help / Overview Modal -->
+  <div id="helpModal" class="d-none position-fixed top-0 start-0 w-100 h-100" style="background:rgba(0,0,0,.55); z-index:1120; backdrop-filter:blur(4px);">
+    <div class="position-absolute top-50 start-50 translate-middle" style="width:min(920px,96%); max-height:90%;">
+      <div class="card shadow-lg d-flex flex-column" style="background:#1c232b; border:1px solid #2c3642; max-height:100%;">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <h5 class="m-0">Help & Overview</h5>
+          <div class="d-flex gap-2 align-items-center">
+            <select id="helpSectionSelect" class="form-select form-select-sm" title="Jump to section">
+              <option value="overview" selected>Overview</option>
+              <option value="shortcuts">Shortcuts</option>
+              <option value="waveform">Waveform & Zoom</option>
+              <option value="annotations">Annotations</option>
+              <option value="fretboard">Fretboard</option>
+            </select>
+            <button id="helpCloseBtn" class="btn-soft btn-compact" data-accent="rose" title="Close Help">✕</button>
+          </div>
+        </div>
+        <div class="card-body overflow-auto small" id="helpModalBody" style="line-height:1.4;">
+          <section data-help-section="overview" class="mb-4">
+            <h6>Overview</h6>
+            <p>This static player lets you load a local media file (via start page) and annotate musical events with timestamps, fret tokens, chord groups, placeholders and chord text. You can zoom into loop sections for precision, drag annotations, and build fret/chord entries visually.</p>
+            <ul>
+              <li><strong>File Pick:</strong> Start page computes a hash used to auto-load previous annotations.</li>
+              <li><strong>Persistence:</strong> IndexedDB stores file handle (Chromium-based browsers) & annotations keyed by hash.</li>
+              <li><strong>Editing:</strong> Fretboard modal double-click for instant save, multi-select with Ctrl/Cmd.</li>
+              <li><strong>Settings:</strong> Click the <code>⚙ Settings</code> button in the toolbar to access timing adjustments and help sections.</li>
+              <li><strong>Filters:</strong> Use the Filter dropdown in Annotations panel to show/hide annotation types on both the list and waveform.</li>
+            </ul>
+          </section>
+          <section data-help-section="shortcuts" class="mb-4 d-none">
+            <h6>Shortcuts</h6>
+            <table class="table table-sm table-dark align-middle mb-2" style="--bs-table-bg:#141b23;">
+              <thead><tr><th>Key</th><th>Action</th></tr></thead>
+              <tbody id="helpShortcutsTable">
+                <tr><td>Space</td><td>Play / Pause</td></tr>
+                <tr><td>N</td><td>Open Fretboard (create)</td></tr>
+                <tr><td>C</td><td>Open Chord Text modal</td></tr>
+                <tr><td>T</td><td>Open Tab Editor</td></tr>
+                <tr><td>B</td><td>Insert Bar (|)</td></tr>
+                <tr><td>Shift+B</td><td>Insert Double Bar (||)</td></tr>
+                <tr><td>P</td><td>Insert Placeholder</td></tr>
+                <tr><td>Delete / Backspace</td><td>Delete selected annotation</td></tr>
+                <tr><td>SHIFT + Drag</td><td>Move single annotation</td></tr>
+                <tr><td>Right-Drag (waveform)</td><td>Mark loop region (A/B selection)</td></tr>
+                <tr><td>SHIFT + Drag (in loop)</td><td>Batch move: moves only <em>filtered</em> annotations within the marked loop</td></tr>
+                <tr><td>SHIFT + ALT + Drag (in loop)</td><td>Batch move with snap-to-grid</td></tr>
+                <tr><td>Ctrl+Z (after batch move)</td><td>Undo batch move (in confirmation dialog)</td></tr>
+                <tr><td>Enable Move btn</td><td>One-time move for selected annotation</td></tr>
+                <tr><td>Mouse Wheel (waveform)</td><td>Zoom around cursor</td></tr>
+                <tr><td>Zoom Loop btn</td><td>Toggle zoom to loop</td></tr>
+                <tr><td>Esc</td><td>Close modals / help</td></tr>
+                <tr><td>H or ?</td><td>Open Help modal</td></tr>
+              </tbody></table>
+            <p>Shortcut handling can be toggled with the <em>Shortcuts: On/Off</em> toolbar button (Help still available).</p>
+          </section>
+          <section data-help-section="waveform" class="mb-4 d-none">
+            <h6>Waveform & Zoom</h6>
+            <p>The waveform is rendered with high-resolution re-sampling when zoomed. Define a loop by right-dragging; click <strong>Zoom Loop</strong> to crop to A–B. Use the mouse wheel to zoom in/out around the cursor; adaptive ticks adjust to span size. Drag loop edges (±6px tolerance) for fine refinement.</p>
+            <ul>
+              <li>Wheel zoom respects cursor focus.</li>
+              <li>Playback head and annotation diamonds reposition during zoom.</li>
+              <li>Reset zoom via <strong>Zoom Loop</strong> when active.</li>
+              <li><strong>Batch Move – How to use:</strong>
+                <ol>
+                  <li><strong>Mark a region:</strong> Right-drag on the waveform to create a loop selection (A–B)</li>
+                  <li><strong>Filter (optional):</strong> Use the Filter dropdown to show only the annotation types you want to move</li>
+                  <li><strong>Move:</strong> Hold <code>SHIFT</code> and drag inside or near the loop area</li>
+                  <li><strong>Confirm:</strong> Release to see Keep/Undo dialog</li>
+                </ol>
+              </li>
+              <li><strong>Batch Move Details:</strong>
+                <ul>
+                  <li><em>Only filtered (visible) annotations</em> within the loop bounds are moved</li>
+                  <li>All affected annotations move together, maintaining relative positions</li>
+                  <li>Golden glow preview shows where annotations will move during drag</li>
+                  <li>Hold <code>ALT</code> while dragging to snap to grid lines</li>
+                  <li>Confirmation dialog appears after move—click <strong>Keep</strong> or <strong>Undo</strong> (or press <code>Ctrl+Z</code>)</li>
+                  <li>Waveform stays visible (unblurred) during confirmation so you can compare positions</li>
+                </ul>
+              </li>
+            </ul>
+          </section>
+          <section data-help-section="annotations" class="mb-4 d-none">
+            <h6>Annotations</h6>
+            <p>Annotations store time + note text classification. Types include bars, placeholders, single fret tokens (e.g. <code>7/2</code>), chord groups (<code>(7/2.9/3)</code>), chord text symbols, and raw notes.</p>
+            <ul>
+              <li><strong>Create:</strong> Right-click video (placeholder), modal (N/C), direct mode, or fretboard clicks.</li>
+              <li><strong>Move (single):</strong> SHIFT+drag any diamond or use Enable Move for one targeted drag.</li>
+              <li><strong>Batch Move (multiple):</strong>
+                <ol>
+                  <li>Right-drag on waveform to mark a loop region</li>
+                  <li>Optionally use Filter dropdown to select which annotation types to move</li>
+                  <li>SHIFT+drag inside the loop to move all <em>filtered</em> annotations together</li>
+                  <li>Choose Keep or Undo in the confirmation dialog</li>
+                </ol>
+                <em>Important:</em> Only annotations that are currently visible (not filtered out) will be moved!
+              </li>
+              <li><strong>Select:</strong> Click diamond or list item (double-click list to edit in fretboard modal).</li>
+              <li><strong>Filter:</strong> Use Filter dropdown to toggle annotation categories. Use <strong>All</strong> / <strong>None</strong> buttons for quick selection. Filters apply to both the annotation list AND the waveform markers. <em>Batch move only affects filtered annotations!</em></li>
+              <li><strong>Settings (⚙):</strong> Click the Settings button in the toolbar to access:
+                <ul>
+                  <li><em>Bar lead offset</em> – place bars slightly before playhead</li>
+                  <li><em>Bar interval tolerance</em> – for Auto Bars consistency check</li>
+                  <li><em>Grid first line offset</em> – subdivision start offset after each bar</li>
+                </ul>
+              </li>
+            </ul>
+          </section>
+          <section data-help-section="fretboard" class="mb-2 d-none">
+            <h6>Fretboard</h6>
+            <p>Progressive fret spacing uses 12‑TET ratios for realistic layout; position markers at 3,5,7,9,12,... auto-align on resize. Double-click a fret in the modal to instantly save a single note. Multi-string chords: Ctrl/Cmd + click each fret (one per string) then Save.</p>
+            <ul>
+              <li>Direct Annotation mode toggles creation at anchor vs playhead.</li>
+              <li>Playback tab highlights active notes during video progress.</li>
+            </ul>
+          </section>
+        </div>
+        <div class="card-footer small d-flex justify-content-between flex-wrap gap-2">
+          <span>H or ? opens Help • Esc closes • ⚙ Settings button for timing options</span>
+          <span class="text-secondary">Build: static iterative</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- App Settings Menu (dropdown from toolbar button) -->
+  <div id="appContextMenu" class="d-none position-fixed" style="z-index:1150; min-width:220px; background:#1e252d; border:1px solid #2d3945; border-radius:4px; box-shadow:0 6px 18px -4px rgba(0,0,0,.6); font-size:.8rem; bottom:auto;">
+    <ul class="list-unstyled m-0 py-1" style="cursor:pointer;">
+      <li class="px-3 py-2 text-secondary" style="font-size:.75rem;">Timing</li>
+      <li class="px-3 py-2 context-item" style="cursor:default;">
+        <label for="barLeadOffsetRange" class="form-label d-block mb-1" style="font-size:.65rem;">Bar lead offset (0–25 hundredths)</label>
+        <input type="range" id="barLeadOffsetRange" min="0" max="25" step="1" value="5" />
+        <div class="mt-1" style="font-size:.65rem;">Bars insert <span id="barLeadOffsetDisplay">0.05s</span> before playhead.</div>
+        <hr class="my-2" style="border-color:#2d3945; opacity:.35;" />
+        <label for="barIntervalToleranceRange" class="form-label d-block mb-1" style="font-size:.65rem;">Bar interval tolerance (10–100 hundredths)</label>
+        <input type="range" id="barIntervalToleranceRange" min="10" max="100" step="1" value="20" />
+        <div class="mt-1" style="font-size:.65rem;">Intervals must be within ±<span id="barIntervalToleranceDisplay">0.20s</span> of mean (first 10 bars).</div>
+        <hr class="my-2" style="border-color:#2d3945; opacity:.35;" />
+        <label for="gridFirstOffsetRange" class="form-label d-block mb-1" style="font-size:.65rem;">Grid first line offset (0–25 hundredths)</label>
+        <input type="range" id="gridFirstOffsetRange" min="0" max="25" step="1" value="2" />
+        <div class="mt-1" style="font-size:.65rem;">First subdivision starts <span id="gridFirstOffsetDisplay">0.02s</span> after each bar.</div>
+      </li>
+      <li class="px-3 py-1 text-secondary">────────</li>
+      <li class="px-3 py-1 context-item" data-help-open="overview">Overview</li>
+      <li class="px-3 py-1 context-item" data-help-open="shortcuts">Shortcuts</li>
+      <li class="px-3 py-1 context-item" data-help-open="waveform">Waveform & Zoom</li>
+      <li class="px-3 py-1 context-item" data-help-open="annotations">Annotations</li>
+      <li class="px-3 py-1 context-item" data-help-open="fretboard">Fretboard</li>
+      <li class="px-3 py-1 text-secondary">────────</li>
+      <li class="px-3 py-1 context-item" data-help-close="1">Close</li>
+    </ul>
+  </div>
+  <style>
+    #appContextMenu .context-item:hover{ background:#2a3440; }
+    /* Modal & Help Theming: Improve contrast for dark background */
+    #helpModal .card { background:#202a33; color:#d9e3ea; }
+    #helpModal .card h5, #helpModal .card h6 { color:#f5f8fa; }
+    #helpModal .card p, #helpModal .card li { color:#c7d3dc; }
+    #helpModal code { background:#10171d; color:#ffdf9c; padding:2px 4px; border-radius:4px; font-size:.85em; }
+    #helpModal table.table-dark { color:#dfe7ee; }
+    #helpModal table.table-dark thead th { color:#ffffff; }
+    #helpModal table.table-dark tbody td { color:#d0dae2; }
+    #helpModal select, #helpModal button.btn-soft { color:#e4ecf2; }
+    #helpModal .card-footer span, #helpModal .card-footer { color:#b2bcc4; }
+    /* Fretboard modal contrast */
+    #fretboardModal .card { background:#1f272f; color:#dde5ec; }
+    #fretboardModal .card h6 { color:#f2f7fa; }
+    #fretboardModal .card button { color:#e6edf2; }
+    /* Chord Text modal contrast */
+    #chordTextModal .card { background:#1f272f; color:#dbe3ea; }
+    #chordTextModal .card h6 { color:#f3f8fb; }
+    #chordTextModal label, #chordTextModal small { color:#b8c4cc !important; }
+    #chordTextModal input { background:#0f151b; color:#e7eef3; border:1px solid #2d3741; }
+    #chordTextModal input:focus { outline:2px solid #3d8edc; }
+    /* VexTab modal contrast adjustments */
+    #vextabModal .card { color:#d5dee5; }
+    #vextabModal h5 { color:#f5f9fc; }
+    #vextabModal label, #vextabModal .small { color:#b2bec6; }
+    #vextabModal textarea#vexSourceInput { background:#0e151b; color:#d9e2e9; }
+    #vextabModal select, #vextabModal button { color:#e2eaf0; }
+    #vextabModal .card-footer { color:#aeb9c0; }
+    /* Generic btn-soft color override on dark for readability */
+    .btn-soft { color:#e4ebf0; }
+    .btn-soft[data-accent="rose"] { color:#ffe2ea; }
+    .btn-soft[data-accent="mint"] { color:#e6fff5; }
+    .btn-soft[data-accent="sky"] { color:#d6f1ff; }
+    .btn-soft[data-accent="lav"] { color:#efe4ff; }
+    .btn-soft[data-accent="peach"] { color:#ffe6d6; }
+    /* Table row hover in help */
+    #helpModal table.table-dark tbody tr:hover { background:#25313b; }
+    /* Scrollbar styling (webkit) for help body */
+    #helpModalBody::-webkit-scrollbar { width:10px; }
+    #helpModalBody::-webkit-scrollbar-track { background:#1a2229; }
+    #helpModalBody::-webkit-scrollbar-thumb { background:#32404d; border-radius:5px; }
+    #helpModalBody::-webkit-scrollbar-thumb:hover { background:#3d4d5c; }
+    /* Snap Grid visual lines */
+    #snapGridOverlay .snap-grid-line{ position:absolute; top:0; bottom:0; width:1px; background:#ffffff; opacity:0.75; }
+    #snapGridOverlay[data-disabled="true"]{ display:none; }
+    #snapGridOverlay[data-mode="adaptive"] .snap-grid-line{ background:#d0f0ff; }
+  </style>
+  <!-- Chord Text Modal -->
+  <div id="chordTextModal" class="d-none position-fixed top-0 start-0 w-100 h-100" style="background:rgba(0,0,0,.55); z-index:1110; backdrop-filter:blur(3px);">
+    <div class="position-absolute top-50 start-50 translate-middle" style="width:min(380px,92%);">
+      <div class="card shadow-lg" style="background:#1d232b; border:1px solid #2c3642;">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <h6 class="m-0">Add Chord Text</h6>
+          <button type="button" class="btn-soft btn-compact" data-accent="rose" id="chordTextModalClose">✕</button>
+        </div>
+        <div class="card-body d-flex flex-column gap-3">
+          <div>
+            <label for="chordTextInput" class="form-label small mb-1">Chord Label</label>
+            <input id="chordTextInput" class="form-control form-control-sm bg-dark text-light" placeholder="e.g. Gmaj7" />
+            <small class="text-secondary">Will be wrapped into template for VexTab style.</small>
+          </div>
+          <div class="d-flex justify-content-end gap-2">
+            <button id="chordTextCancel" class="btn-soft btn-compact" data-accent="lav" type="button">Cancel</button>
+            <button id="chordTextSave" class="btn-soft btn-compact" data-accent="mint" type="button">Add</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- New Note (Fretboard) Creation Modal (reuse fretboardModal markup but allow create) -->
+  <!-- Creation uses existing #fretboardModal with modalState.annotation === null -->
+  <!-- VexTab Tab Editor Modal (static adaptation) -->
+  <div id="vextabModal" class="position-fixed top-0 start-0 w-100 h-100 d-none" style="background:rgba(0,0,0,.65); z-index:1050; backdrop-filter:blur(2px);">
+  <div class="modal-dialog modal-xl h-100 w-100 m-0 p-3 d-flex flex-column" style="max-width:100%; pointer-events:none;">
+  <div class="card flex-grow-1 d-flex flex-column shadow-lg" style="background:#1c252e; border:1px solid #2c3742; pointer-events:auto;">
+        <div class="card-header position-relative d-flex align-items-center justify-content-between flex-wrap gap-2" style="padding-right:3rem;">
+          <div class="d-flex align-items-center gap-2 flex-wrap pe-4">
+            <h5 class="m-0">Tab Editor</h5>
+            <select id="vexContextSelect" class="form-select form-select-sm" title="Context (mock settings)">
+              <option value="std-4-4" selected>Std Tuning • 4/4</option>
+              <option value="std-3-4">Std Tuning • 3/4</option>
+              <option value="dropd-4-4">Drop D • 4/4</option>
+            </select>
+            <textarea id="vexStaveDirective" class="form-control form-control-sm" style="width:340px; height:50px; resize:vertical;" title="Editable tabstave directive (supports \n for new lines)">tabstave notation=true key=C time=4/4 tuning=E/5,B/4,G/4,D/4,A/3,E/3</textarea>
+            <select id="vexBarsCount" class="form-select form-select-sm" title="Bars count (1-8) used for scaffolding" style="width:auto;">
+              <option value="1">1 bar</option>
+              <option value="2">2 bars</option>
+              <option value="3">3 bars</option>
+              <option value="4" selected>4 bars</option>
+              <option value="5">5 bars</option>
+              <option value="6">6 bars</option>
+              <option value="7">7 bars</option>
+              <option value="8">8 bars</option>
+            </select>
+            <button id="vexApplySectioningBtn" class="btn-soft btn-compact" data-accent="sky" title="Insert/refresh tabstave directives based on bars grouping">Apply Staves</button>
+            <button id="vexRegenerateBtn" class="btn-soft btn-compact" data-accent="sky" title="Rebuild from annotations">↻ From Annotations</button>
+            <button id="vexRenderBtn" class="btn-soft btn-compact" data-accent="mint" title="Render current text">▶ Render</button>
+            <button id="vexExportBtn" class="btn-soft btn-compact" data-accent="lav" title="Export VexTab source">⬇ Export</button>
+            <button id="vexExportSvgBtn" class="btn-soft btn-compact" data-accent="sky" title="Download SVG file">SVG</button>
+            <button id="vexExportPngBtn" class="btn-soft btn-compact" data-accent="lav" title="Download PNG snapshot">PNG</button>
+            <button id="vexExportPdfBtn" class="btn-soft btn-compact" data-accent="mint" title="Export multi‑page PDF from rendered tab">PDF</button>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <button id="vexErrorsBtn" class="btn-soft btn-compact" data-accent="peach" title="Show error log">Errors</button>
+            <span id="vexStatus" class="small text-secondary">Idle</span>
+          </div>
+          <button id="vexCloseBtn" class="btn-soft btn-compact position-absolute" data-accent="rose" title="Close" style="top:6px; right:8px; z-index:10;">✕</button>
+        </div>
+        <div class="card-body d-flex flex-column flex-grow-1 min-h-0" style="gap:0.75rem; background:#182027;">
+          <div class="row g-3 flex-grow-1 min-h-0" style="--bs-gutter-x:1rem;">
+            <div class="col-xl-5 d-flex flex-column min-h-0">
+              <label class="small text-secondary mb-1">VexTab Source (editable)</label>
+              <textarea id="vexSourceInput" class="form-control flex-grow-1 font-monospace" style="resize:none; min-height:200px; white-space:pre; overflow:auto; font-size:12px; line-height:1.25; background:#10161d; color:#dfe6ed; border:1px solid #26323d;"></textarea>
+              <div class="small text-secondary mt-2">Build from annotations then tweak freely. Render to preview. Errors highlight line numbers.</div>
+            </div>
+            <div class="col-xl-7 d-flex flex-column min-h-0">
+              <label class="small text-secondary mb-1">Rendered Output</label>
+              <div id="vexRenderTarget" class="border rounded flex-grow-1 position-relative overflow-auto p-3" style="background:#ffffff; min-height:200px; max-height:65vh; border:1px solid #c6ced6; box-shadow:inset 0 0 0 1px #eef2f5;">
+                <div class="text-secondary small">(Render to view SVG)</div>
+              </div>
+              <div id="vexOffscreenClone" class="d-none"></div>
+              <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
+                <div class="small" id="vexMetrics"></div>
+                <div class="form-check form-switch small">
+                  <input class="form-check-input" type="checkbox" id="vexAutoRender" checked>
+                  <label class="form-check-label" for="vexAutoRender">Auto render</label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card-footer d-flex justify-content-between small flex-wrap gap-2">
+          <span>Shortcuts: Esc close • Ctrl+Enter render • Ctrl+R regenerate</span>
+          <span class="text-secondary">VexTab sandbox (static)</span>
+        </div>
+      </div>
+    </div>
+    <div id="vexErrorModal" class="position-fixed top-0 start-0 w-100 h-100 d-none" style="background:rgba(0,0,0,.6); z-index:1060;">
+      <div class="card shadow-lg position-absolute" style="top:5%; left:50%; transform:translateX(-50%); width: min(900px, 92%); max-height:90%; display:flex; flex-direction:column;">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <h6 class="m-0">VexTab Error Log</h6>
+          <div class="d-flex align-items-center gap-2">
+            <button id="vexErrorsClear" class="btn-soft btn-compact" data-accent="sky" title="Clear log">Clear</button>
+            <button id="vexErrorsClose" class="btn-soft btn-compact" data-accent="rose" title="Close">✕</button>
+          </div>
+        </div>
+        <div class="card-body p-0" style="overflow:auto;">
+          <pre id="vexErrorsBody" class="m-0 p-3 small" style="white-space:pre-wrap; background:#0e1419; color:#f8d7da; min-height:200px;"></pre>
+        </div>
+        <div class="card-footer small d-flex justify-content-between flex-wrap gap-2">
+          <span id="vexErrorsSummary" class="text-secondary">No errors yet.</span>
+          <span class="text-secondary">Esc closes • Errors captured during script load & render</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <style>
+    #vextabModal .btn-soft[data-accent="mint"][data-active="true"],
+    #vextabModal .btn-soft[data-accent="mint"]:hover{ filter:brightness(1.08); }
+    #vextabModal #vexRenderTarget svg { background:#fff; width:100%; height:auto; }
+    #vextabModal.theme-dark #vexRenderTarget { background:#11171d !important; border-color:#2a3642 !important; }
+    #vextabModal.theme-dark #vexRenderTarget svg path,
+    #vextabModal.theme-dark #vexRenderTarget svg rect,
+    #vextabModal.theme-dark #vexRenderTarget svg text { stroke:#f5f7fa !important; fill:#f5f7fa !important; }
+    #vextabModal.theme-dark .card { background:#121a22 !important; }
+    #vextabModal.theme-dark .card-body { background:#10171e !important; }
+    #vextabModal.theme-dark textarea#vexSourceInput { background:#0c1319 !important; color:#cfd6dc !important; }
+    #vextabModal #vexSourceInput:focus { outline:2px solid #2f8adf; }
+    #vextabModal .card { transition:background .25s ease; }
+    #vextabModal .card-body { transition:background .25s ease; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script type="module" src="./js/static-player.js"></script>
+  <script src="./js/static-vextab.js"></script>
+  <script src="./js/vextab-midi-player.js"></script>
+</body>
+</html>
