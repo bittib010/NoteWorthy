@@ -34,3 +34,4 @@ tuning	standard, dropd, eb, E/5,B/4,G/4,D/4,A/3,E/3
     - Provide visual feedback (e.g., highlight the clicked position briefly).
     - Update the annotation list and waveform view immediately after adding.
     - The fretboard exists in the static prototype but is not interactive yet. (located in the "interactive" tab)
+21. Tapping a note by adding the "t" articulation should be written before the note annotation like: `t4/3`. It is currently written after like `4t/3` which is not correct VexTab syntax.

@@ -23,7 +23,7 @@ https://www.vexflow.com/vextab/tutorial.html
 | Downstroke | d     | `7d/2`       | —                | —                        |                                        |
 | Hammer‑on  | h     | `5h7/1`      | —                | —                        |                                        |
 | Pull‑off   | p     | `7p5/1`      | —                | —                        |                                        |
-| Tap        | t     | `12t/1`      | —                | —                        |                                        |
+| Tap        | t     | `t12/1`      | —                | —                        |                                        |
 | Slide      | s     | `5s7/1`      | —                | —                        |                                        |
         
 
