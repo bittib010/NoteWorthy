@@ -1,72 +1,3 @@
-<div id="fretboardModal" class="d-none position-fixed top-0 start-0 w-100 h-100" style="background:rgba(0,0,0,.55); z-index:1100; backdrop-filter:blur(3px);">
-  <div class="position-absolute top-50 start-50 translate-middle" style="width:min(500px,96%);">
-    <div class="card shadow-lg" style="background:#1d232b; border:1px solid #2c3642;">
-      <div class="card-header d-flex justify-content-between align-items-center">
-        <h6 class="m-0">Edit Fretboard</h6>
-        <button type="button" class="btn-soft btn-compact" data-accent="rose" id="fretboardModalClose">✕</button>
-      </div>
-      <div class="card-body d-flex flex-column gap-2">
-        <div id="fretboardModalInteractive" class="fretboard-pane" style="min-height:160px;"></div>
-        <div id="fretboardArticulationBuilder" class="small d-flex flex-column gap-2 mt-2">
-          <div class="d-flex flex-wrap gap-3">
-            <div class="d-flex flex-column gap-1">
-              <strong>Duration</strong>
-              <div class="d-flex flex-wrap gap-2" id="nbDurationGroup">
-                <label><input type="radio" name="nbDur" value="" checked> none</label>
-                <label><input type="radio" name="nbDur" value="w"> whole</label>
-                <label><input type="radio" name="nbDur" value="h"> half</label>
-                <label><input type="radio" name="nbDur" value="q"> quarter</label>
-                <label><input type="radio" name="nbDur" value="8"> 8th</label>
-                <label><input type="radio" name="nbDur" value="16"> 16th</label>
-                <label><input type="radio" name="nbDur" value="32"> 32nd</label>
-                <label class="ms-2"><input type="checkbox" id="nbDurDotted"> dotted</label>
-              </div>
-            </div>
-            <div class="d-flex flex-column gap-1">
-              <strong>Articulation</strong>
-              <div class="d-flex flex-wrap gap-2" id="nbArticGroup">
-                <label><input type="radio" name="nbArtic" value="" checked> none</label>
-                <label><input type="radio" name="nbArtic" value="h"> hammer (h)</label>
-                <label><input type="radio" name="nbArtic" value="p"> pull (p)</label>
-                <label><input type="radio" name="nbArtic" value="t"> tap (t)</label>
-                <label><input type="radio" name="nbArtic" value="s"> slide (s)</label>
-                <label><input type="radio" name="nbArtic" value="v"> vibrato (v)</label>
-                <label><input type="radio" name="nbArtic" value="V"> wide vibrato (V)</label>
-                <label><input type="radio" name="nbArtic" value="b"> bend (b)</label>
-              </div>
-              <div class="d-flex align-items-center gap-2 mt-1" id="nbBendTargetWrap" style="display:none;">
-                <span class="text-secondary">Bend to fret:</span>
-                <input type="number" min="0" max="30" id="nbBendTarget" class="form-control form-control-sm" style="width:70px;" />
-              </div>
-            </div>
-            <div class="d-flex flex-column gap-1">
-              <strong>Attack</strong>
-              <div class="d-flex flex-wrap gap-2" id="nbAttackGroup">
-                <label><input type="radio" name="nbAttack" value="" checked> none</label>
-                <label><input type="radio" name="nbAttack" value="u"> up (u)</label>
-                <label><input type="radio" name="nbAttack" value="d"> down (d)</label>
-              </div>
-            </div>
-            <div class="d-flex flex-column gap-1">
-              <strong>Other</strong>
-              <div class="d-flex flex-wrap gap-2">
-                <label><input type="checkbox" id="nbMuted"> muted (X)</label>
-              </div>
-            </div>
-          </div>
-          <div class="d-flex align-items-center justify-content-between mt-1">
-            <input id="nbPreviewInput" class="form-control form-control-sm text-info bg-dark" placeholder="(select a fret)" title="Editable note token (auto-filled; you can override manually)" />
-            <button type="button" id="nbInsertBtn" class="btn-soft btn-compact" data-accent="mint">Insert Note</button>
-          </div>
-        </div>
-        <div class="d-flex justify-content-end gap-2 mt-2">
-          <button id="fretboardModalCancel" class="btn-soft btn-compact" data-accent="lav" type="button">Cancel</button>
-          <button id="fretboardModalSave" class="btn-soft btn-compact" data-accent="mint" type="button">Save</button>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -576,5 +507,76 @@
   <script type="module" src="./js/static-player.js"></script>
   <script src="./js/static-vextab.js"></script>
   <script src="./js/vextab-midi-player.js"></script>
+
+  <!-- Fretboard Modal -->
+  <div id="fretboardModal" class="d-none position-fixed top-0 start-0 w-100 h-100" style="background:rgba(0,0,0,.55); z-index:1100; backdrop-filter:blur(3px);">
+    <div class="position-absolute top-50 start-50 translate-middle" style="width:min(500px,96%);">
+      <div class="card shadow-lg" style="background:#1d232b; border:1px solid #2c3642;">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <h6 class="m-0">Edit Fretboard</h6>
+          <button type="button" class="btn-soft btn-compact" data-accent="rose" id="fretboardModalClose">✕</button>
+        </div>
+        <div class="card-body d-flex flex-column gap-2">
+          <div id="fretboardModalInteractive" class="fretboard-pane" style="min-height:160px;"></div>
+          <div id="fretboardArticulationBuilder" class="small d-flex flex-column gap-2 mt-2">
+            <div class="d-flex flex-wrap gap-3">
+              <div class="d-flex flex-column gap-1">
+                <strong>Duration</strong>
+                <div class="d-flex flex-wrap gap-2" id="nbDurationGroup">
+                  <label><input type="radio" name="nbDur" value="" checked> none</label>
+                  <label><input type="radio" name="nbDur" value="w"> whole</label>
+                  <label><input type="radio" name="nbDur" value="h"> half</label>
+                  <label><input type="radio" name="nbDur" value="q"> quarter</label>
+                  <label><input type="radio" name="nbDur" value="8"> 8th</label>
+                  <label><input type="radio" name="nbDur" value="16"> 16th</label>
+                  <label><input type="radio" name="nbDur" value="32"> 32nd</label>
+                  <label class="ms-2"><input type="checkbox" id="nbDurDotted"> dotted</label>
+                </div>
+              </div>
+              <div class="d-flex flex-column gap-1">
+                <strong>Articulation</strong>
+                <div class="d-flex flex-wrap gap-2" id="nbArticGroup">
+                  <label><input type="radio" name="nbArtic" value="" checked> none</label>
+                  <label><input type="radio" name="nbArtic" value="h"> hammer (h)</label>
+                  <label><input type="radio" name="nbArtic" value="p"> pull (p)</label>
+                  <label><input type="radio" name="nbArtic" value="t"> tap (t)</label>
+                  <label><input type="radio" name="nbArtic" value="s"> slide (s)</label>
+                  <label><input type="radio" name="nbArtic" value="v"> vibrato (v)</label>
+                  <label><input type="radio" name="nbArtic" value="V"> wide vibrato (V)</label>
+                  <label><input type="radio" name="nbArtic" value="b"> bend (b)</label>
+                </div>
+                <div class="d-flex align-items-center gap-2 mt-1" id="nbBendTargetWrap" style="display:none;">
+                  <span class="text-secondary">Bend to fret:</span>
+                  <input type="number" min="0" max="30" id="nbBendTarget" class="form-control form-control-sm" style="width:70px;" />
+                </div>
+              </div>
+              <div class="d-flex flex-column gap-1">
+                <strong>Attack</strong>
+                <div class="d-flex flex-wrap gap-2" id="nbAttackGroup">
+                  <label><input type="radio" name="nbAttack" value="" checked> none</label>
+                  <label><input type="radio" name="nbAttack" value="u"> up (u)</label>
+                  <label><input type="radio" name="nbAttack" value="d"> down (d)</label>
+                </div>
+              </div>
+              <div class="d-flex flex-column gap-1">
+                <strong>Other</strong>
+                <div class="d-flex flex-wrap gap-2">
+                  <label><input type="checkbox" id="nbMuted"> muted (X)</label>
+                </div>
+              </div>
+            </div>
+            <div class="d-flex align-items-center justify-content-between mt-1">
+              <input id="nbPreviewInput" class="form-control form-control-sm text-info bg-dark" placeholder="(select a fret)" title="Editable note token (auto-filled; you can override manually)" />
+              <button type="button" id="nbInsertBtn" class="btn-soft btn-compact" data-accent="mint">Insert Note</button>
+            </div>
+          </div>
+          <div class="d-flex justify-content-end gap-2 mt-2">
+            <button id="fretboardModalCancel" class="btn-soft btn-compact" data-accent="lav" type="button">Cancel</button>
+            <button id="fretboardModalSave" class="btn-soft btn-compact" data-accent="mint" type="button">Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
