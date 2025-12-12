@@ -6,10 +6,11 @@ A browser-based guitar transcription tool. Load a media file, view the waveform,
 
 ## Quick Start
 
-1. Open `docs/index.html` in Chrome or Edge
-2. Click **Pick Media** → select audio/video (MP4, WebM, MP3, etc.)
-3. Add annotations using the keyboard shortcuts below
-4. Reload the same file anytime—annotations persist via content hash
+1. Start a nodeserver (e.g., `npx http-server .` in the repo root)
+2. Navigate to `http://localhost:8080/player.html` in Chrome/Edge
+3. Click **Pick Media** → select audio/video (MP4, WebM, MP3, etc.) - preferrably by adding files to the library folder in root first for card view.
+4. Add annotations using the keyboard shortcuts below
+5. Reload the same file anytime—annotations persist via content hash
 
 ## Keyboard Shortcuts
 
