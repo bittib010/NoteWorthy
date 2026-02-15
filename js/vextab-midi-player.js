@@ -182,14 +182,190 @@ notes :q 5/2 7h9/2 5s7/3 | :8 5/1 7/1 9/1 11/1 | :h 3/2 :q 5/3`,
     }
 
     _parseVexTab(code){
-      const notes=[]; const lines=code.split('\n'); for(const line of lines){ if(line.includes('notes')){ const stringTuning=[64,59,55,50,45,40]; const bars=line.split('|'); for(const bar of bars){ if(!bar.trim()) continue; let currentDuration=1; const content=bar.replace(/notes\s*/g,'').trim(); const tokens=content.split(/\s+/); for(const token of tokens){ if(!token) continue; if(token.startsWith(':') && !token.includes('::')){ currentDuration = this._parseDuration(token.substring(1)); continue; } if(token.includes('::')){ const parts=token.split('::'); if(parts.length===2){ currentDuration = this._parseDuration(parts[0].substring(1)); const parsed=this._parseNoteString(parts[1], stringTuning, currentDuration); if(parsed){ if(parsed.type==='chord') notes.push(parsed); else notes.push({...parsed,type:'note'}); } continue; } }
-          if(token.startsWith('(')){ const chordNotes=token.slice(1,-1).split('.'); const chord=[]; for(const cn of chordNotes){ const parsed=this._parseNoteString(cn,stringTuning,currentDuration); if(parsed && parsed.type!=='chord') chord.push(parsed); } if(chord.length){ notes.push({type:'chord',notes:chord,duration:currentDuration}); } } else if(/\d+[a-z]*\d*\/\d+/.test(token)){ const parsed=this._parseNoteString(token,stringTuning,currentDuration); if(parsed && parsed.type!=='chord') notes.push({type:'note',...parsed}); }
-        } } } }
+      const notes = [];
+      const lines = code.split('\n');
+      const stringTuning = [64, 59, 55, 50, 45, 40]; // E4, B3, G3, D3, A2, E2 (standard tuning MIDI)
+      
+      for (const line of lines) {
+        if (!line.includes('notes')) continue;
+        
+        const bars = line.split('|');
+        for (const bar of bars) {
+          if (!bar.trim()) continue;
+          let currentDuration = 1; // quarter note default
+          const content = bar.replace(/notes\s*/g, '').trim();
+          const tokens = content.split(/\s+/);
+          
+          for (const token of tokens) {
+            if (!token) continue;
+            
+            // Duration change: :q, :8, :16d, etc.
+            if (token.startsWith(':') && !token.includes('::')) {
+              currentDuration = this._parseDuration(token.substring(1));
+              continue;
+            }
+            
+            // Inline duration with note: :8:5/2 format
+            if (token.includes('::')) {
+              const parts = token.split('::');
+              if (parts.length === 2) {
+                currentDuration = this._parseDuration(parts[0].substring(1));
+                const parsed = this._parseNoteToken(parts[1], stringTuning, currentDuration);
+                notes.push(...parsed);
+              }
+              continue;
+            }
+            
+            // Chord: (5/2.7/3.9/4)
+            if (token.startsWith('(')) {
+              const inner = token.slice(1, -1);
+              const chordParts = inner.split('.');
+              const chord = [];
+              for (const cn of chordParts) {
+                const parsed = this._parseNoteToken(cn.trim(), stringTuning, currentDuration);
+                chord.push(...parsed);
+              }
+              if (chord.length) {
+                notes.push({ type: 'chord', notes: chord, duration: currentDuration });
+              }
+              continue;
+            }
+            
+            // Sequence shorthand: 5-7-9/2 expands to 5/2 7/2 9/2
+            if (/^[t]?\d+(-\d+)+\/\d+$/.test(token)) {
+              const seqMatch = token.match(/^([t]?)(.+)\/(\d+)$/);
+              if (seqMatch) {
+                const prefix = seqMatch[1]; // 't' for tap or empty
+                const fretsPart = seqMatch[2];
+                const stringNum = seqMatch[3];
+                const frets = fretsPart.split('-');
+                for (const f of frets) {
+                  const noteStr = prefix + f + '/' + stringNum;
+                  const parsed = this._parseNoteToken(noteStr, stringTuning, currentDuration);
+                  notes.push(...parsed);
+                }
+              }
+              continue;
+            }
+            
+            // Standard note patterns (including tap prefix): t12/1, 5/2, 7h9/2, etc.
+            if (/^[tT]?\d+[a-zA-Z]*\d*\/\d+$/.test(token) || /^X\/\d+$/.test(token)) {
+              const parsed = this._parseNoteToken(token, stringTuning, currentDuration);
+              notes.push(...parsed);
+            }
+          }
+        }
+      }
       return notes;
     }
-    _parseDuration(dc){ const isDotted=dc.endsWith('d'); const base=isDotted? dc.slice(0,-1): dc; const map={w:4,h:2,q:1,'8':0.5,'16':0.25,'32':0.125,'64':0.0625}; let d=map[base]||1; if(isDotted) d*=1.5; return d; }
-    _parseNoteString(noteStr, stringTuning, duration){ const sm=noteStr.match(/\/(\d+)$/); if(!sm) return null; const string=parseInt(sm[1]); if(string<1||string>6) return null; const before=noteStr.substring(0, sm.index); let fret=0, technique=null, targetFret=null, bendAmount=0; if(before.includes('b')){ const m=before.match(/(\d+)b(\d+)/); if(m){ fret=parseInt(m[1]); targetFret=parseInt(m[2]); bendAmount=targetFret-fret; technique='bend'; } } else if(before.includes('h')){ const m=before.match(/(\d+)h(\d+)/); if(m){ fret=parseInt(m[1]); targetFret=parseInt(m[2]); technique='hammer-on'; } } else if(before.includes('p')){ const m=before.match(/(\d+)p(\d+)/); if(m){ fret=parseInt(m[1]); targetFret=parseInt(m[2]); technique='pull-off'; } } else if(before.includes('s')){ const m=before.match(/(\d+)s[l]?(\d+)/); if(m){ fret=parseInt(m[1]); targetFret=parseInt(m[2]); technique='slide'; } } else if(/\d+[vV]/.test(before)){ const m=before.match(/(\d+)[vV]/); if(m){ fret=parseInt(m[1]); technique= before.includes('V') ? 'harsh-vibrato':'vibrato'; } } else if(before.includes('t')){ const m=before.match(/(\d+)t/); if(m){ fret=parseInt(m[1]); technique='tap'; } } else { const fm=before.match(/(\d+)/); if(fm){ fret=parseInt(fm[1]); } }
-      const midi=stringTuning[string-1] + fret; const targetMidi= targetFret!==null ? stringTuning[string-1]+targetFret : null; return { midi,targetMidi,duration,fret,string,technique,bendAmount };
+    
+    _parseDuration(dc) {
+      const isDotted = dc.endsWith('d');
+      const base = isDotted ? dc.slice(0, -1) : dc;
+      const map = { w: 4, h: 2, q: 1, '8': 0.5, '16': 0.25, '32': 0.125, '64': 0.0625 };
+      let d = map[base] || 1;
+      if (isDotted) d *= 1.5;
+      return d;
+    }
+    
+    // Parse a single note token and return array of note objects
+    _parseNoteToken(noteStr, stringTuning, duration) {
+      const sm = noteStr.match(/\/(\d+)$/);
+      if (!sm) return [];
+      
+      const string = parseInt(sm[1]);
+      if (string < 1 || string > 6) return [];
+      
+      const before = noteStr.substring(0, sm.index);
+      let fret = 0, technique = null, targetFret = null, bendAmount = 0;
+      
+      // TAP: t12/1 - 't' prefix before fret number (VexTab correct syntax)
+      if (/^[tT]\d+/.test(before)) {
+        const m = before.match(/^[tT](\d+)/);
+        if (m) {
+          fret = parseInt(m[1]);
+          technique = 'tap';
+        }
+      }
+      // BEND: 7b9/2
+      else if (before.includes('b') && /\d+b\d+/.test(before)) {
+        const m = before.match(/(\d+)b(\d+)/);
+        if (m) {
+          fret = parseInt(m[1]);
+          targetFret = parseInt(m[2]);
+          bendAmount = targetFret - fret;
+          technique = 'bend';
+        }
+      }
+      // HAMMER-ON: 5h7/1
+      else if (before.includes('h') && /\d+h\d+/.test(before)) {
+        const m = before.match(/(\d+)h(\d+)/);
+        if (m) {
+          fret = parseInt(m[1]);
+          targetFret = parseInt(m[2]);
+          technique = 'hammer-on';
+        }
+      }
+      // PULL-OFF: 7p5/1
+      else if (before.includes('p') && /\d+p\d+/.test(before)) {
+        const m = before.match(/(\d+)p(\d+)/);
+        if (m) {
+          fret = parseInt(m[1]);
+          targetFret = parseInt(m[2]);
+          technique = 'pull-off';
+        }
+      }
+      // SLIDE: 5s7/1 or 5sl7/1
+      else if (before.includes('s') && /\d+s[l]?\d+/.test(before)) {
+        const m = before.match(/(\d+)s[l]?(\d+)/);
+        if (m) {
+          fret = parseInt(m[1]);
+          targetFret = parseInt(m[2]);
+          technique = 'slide';
+        }
+      }
+      // VIBRATO: 5v/1 or 5V/1
+      else if (/\d+[vV]$/.test(before)) {
+        const m = before.match(/(\d+)([vV])/);
+        if (m) {
+          fret = parseInt(m[1]);
+          technique = m[2] === 'V' ? 'harsh-vibrato' : 'vibrato';
+        }
+      }
+      // MUTED: X/4
+      else if (before === 'X' || before === 'x') {
+        fret = 0;
+        technique = 'muted';
+      }
+      // UPSTROKE/DOWNSTROKE: 7u/2, 7d/2
+      else if (/\d+[ud]$/.test(before)) {
+        const m = before.match(/(\d+)([ud])/);
+        if (m) {
+          fret = parseInt(m[1]);
+          technique = m[2] === 'u' ? 'upstroke' : 'downstroke';
+        }
+      }
+      // Plain fret number
+      else {
+        const fm = before.match(/(\d+)/);
+        if (fm) {
+          fret = parseInt(fm[1]);
+        }
+      }
+      
+      const midi = stringTuning[string - 1] + fret;
+      const targetMidi = targetFret !== null ? stringTuning[string - 1] + targetFret : null;
+      
+      return [{
+        type: 'note',
+        midi,
+        targetMidi,
+        duration,
+        fret,
+        string,
+        technique,
+        bendAmount
+      }];
     }
 
     // ===== Preview Rendering =====
@@ -197,38 +373,420 @@ notes :q 5/2 7h9/2 5s7/3 | :8 5/1 7/1 9/1 11/1 | :h 3/2 :q 5/3`,
     _durationDisplay(d){ return d===4?'whole':d===2?'half':d===1?'quarter':d===0.5?'eighth':d===0.25?'16th':d===0.125?'32nd':d===1.5?'dotted quarter':d===0.75?'dotted eighth': d+' beats'; }
 
     // ===== Playback =====
-    _startPlayback(){ if(!this._state.notes.length) return; this._stopPlayback(); this._state.playing=true; this._state.currentIndex=-1; this._els.playBtn.disabled=true; this._els.stopBtn.disabled=false; this._els.resetBtn.disabled=false; this._els.status.innerHTML = `Playing <span class="playing-indicator">♪</span>`; let idx=0; const schedule=()=>{ if(idx>=this._state.notes.length){ this._stopPlayback(); return; } const note=this._state.notes[idx]; this._state.currentIndex=idx; const durationSec = note.duration * (60/this._state.tempo); this._playNote(note, durationSec, this._audioCtx.currentTime); idx++; this._timer = setTimeout(schedule, note.duration * (60000/ this._state.tempo)); this._els.metrics.textContent = `${this._state.currentIndex+1} / ${this._state.notes.length}`; }; schedule(); }
-    _stopPlayback(){ this._state.playing=false; this._state.currentIndex=-1; clearTimeout(this._timer); this._timer=null; this._els.playBtn.disabled = !this._state.notes.length; this._els.stopBtn.disabled=true; this._els.status.textContent = this._state.notes.length? `Ready: ${this._state.notes.length} note(s)/chord(s)` : 'Idle'; this._activeOscillators.forEach(obj=>{ try{ obj.oscillator.stop(); }catch{} }); this._activeOscillators=[]; }
+    _startPlayback(){ 
+      if(!this._state.notes.length) return; 
+      this._stopPlayback(); 
+      this._state.playing=true; 
+      this._state.currentIndex=-1; 
+      this._els.playBtn.disabled=true; 
+      this._els.stopBtn.disabled=false; 
+      this._els.resetBtn.disabled=false; 
+      this._els.status.innerHTML = `Playing <span class="playing-indicator">♪</span>`; 
+      
+      let idx=0; 
+      const schedule=()=>{ 
+        if(idx>=this._state.notes.length){ this._stopPlayback(); return; } 
+        const note=this._state.notes[idx]; 
+        this._state.currentIndex=idx; 
+        const durationSec = note.duration * (60/this._state.tempo); 
+        this._playNote(note, durationSec, this._audioCtx.currentTime); 
+        idx++; 
+        this._timer = setTimeout(schedule, note.duration * (60000/ this._state.tempo)); 
+        this._els.metrics.textContent = `${this._state.currentIndex+1} / ${this._state.notes.length}`; 
+      }; 
+      schedule(); 
+    }
+    
+    _stopPlayback(){ 
+      this._state.playing=false; 
+      this._state.currentIndex=-1; 
+      clearTimeout(this._timer); 
+      this._timer=null; 
+      this._els.playBtn.disabled = !this._state.notes.length; 
+      this._els.stopBtn.disabled=true; 
+      this._els.status.textContent = this._state.notes.length? `Ready: ${this._state.notes.length} note(s)/chord(s)` : 'Idle'; 
+      // Stop all active sound sources
+      this._activeOscillators.forEach(obj=>{ 
+        try { 
+          if (obj.oscillator) obj.oscillator.stop(); 
+          if (obj.noiseSource) obj.noiseSource.stop();
+        } catch{} 
+      }); 
+      this._activeOscillators=[]; 
+    }
+    
     _resetPlayback(){ this._stopPlayback(); this._state.currentIndex=-1; this._els.metrics.textContent='–'; }
 
-    _playNote(noteData, noteDuration){ if(!this._audioCtx) return; const ctx=this._audioCtx; if(ctx.state==='suspended') ctx.resume(); const startTime=ctx.currentTime; if(noteData.type==='chord'){ noteData.notes.forEach(n=> this._playIndividual(n, noteDuration, startTime)); } else { this._playIndividual(noteData, noteDuration, startTime); } }
-    _playIndividual(note, noteDuration, startTime){ const ctx=this._audioCtx; const freq=440*Math.pow(2,(note.midi-69)/12); const targetFreq = note.targetMidi? 440*Math.pow(2,(note.targetMidi-69)/12): null; let primary=null; switch(this._state.instrument){
-        case 'electric-guitar': primary=this._createElectricGuitar(ctx,freq,startTime,noteDuration,note.technique,targetFreq); break;
-        case 'acoustic-guitar': primary=this._createAcousticGuitar(ctx,freq,startTime,noteDuration,note.technique,targetFreq); break;
-        case 'bass': primary=this._createBass(ctx,freq,startTime,noteDuration,note.technique,targetFreq); break;
-        case 'piano': this._createPiano(ctx,freq,startTime,noteDuration,note.technique,targetFreq); return; // piano handles internally
-        case 'synth-lead': primary=this._createSynthLead(ctx,freq,startTime,noteDuration,note.technique,targetFreq); break;
-        default: primary=this._createElectricGuitar(ctx,freq,startTime,noteDuration,note.technique,targetFreq);
+    _playNote(noteData, noteDuration){ 
+      if(!this._audioCtx) return; 
+      const ctx=this._audioCtx; 
+      if(ctx.state==='suspended') ctx.resume(); 
+      const startTime=ctx.currentTime; 
+      
+      if(noteData.type==='chord'){ 
+        // Slight stagger for strummed effect
+        noteData.notes.forEach((n, i) => {
+          const stagger = i * 0.012; // 12ms between strings
+          this._playIndividual(n, noteDuration, startTime + stagger);
+        }); 
+      } else { 
+        this._playIndividual(noteData, noteDuration, startTime); 
+      } 
+    }
+    
+    _playIndividual(note, noteDuration, startTime){ 
+      const ctx = this._audioCtx; 
+      const freq = 440 * Math.pow(2, (note.midi - 69) / 12); 
+      const targetFreq = note.targetMidi ? 440 * Math.pow(2, (note.targetMidi - 69) / 12) : null; 
+      
+      // Handle muted notes
+      if (note.technique === 'muted') {
+        this._createMutedNote(ctx, startTime, noteDuration);
+        return;
       }
-      if(primary && primary.oscillator){ primary.oscillator.start(startTime); primary.oscillator.stop(startTime+noteDuration); this._activeOscillators.push(primary); }
+      
+      switch(this._state.instrument){
+        case 'electric-guitar': 
+          this._createElectricGuitar(ctx, freq, startTime, noteDuration, note.technique, targetFreq, note.string); 
+          break;
+        case 'acoustic-guitar': 
+          this._createAcousticGuitar(ctx, freq, startTime, noteDuration, note.technique, targetFreq, note.string); 
+          break;
+        case 'bass': 
+          this._createBass(ctx, freq, startTime, noteDuration, note.technique, targetFreq); 
+          break;
+        case 'piano': 
+          this._createPiano(ctx, freq, startTime, noteDuration, note.technique, targetFreq); 
+          break;
+        case 'synth-lead': 
+          this._createSynthLead(ctx, freq, startTime, noteDuration, note.technique, targetFreq); 
+          break;
+        default: 
+          this._createElectricGuitar(ctx, freq, startTime, noteDuration, note.technique, targetFreq, note.string);
+      }
     }
 
-    _applyTechnique(osc,gain,frequency,targetFreq,startTime,noteDuration,technique,baseVol){ osc.frequency.setValueAtTime(frequency,startTime); const ctx=this._audioCtx; switch(technique){
-        case 'bend': if(targetFreq) osc.frequency.exponentialRampToValueAtTime(targetFreq, startTime+noteDuration*0.6); gain.gain.setValueAtTime(0,startTime); gain.gain.linearRampToValueAtTime(baseVol,startTime+0.01); gain.gain.exponentialRampToValueAtTime(0.01,startTime+noteDuration); break;
-        case 'hammer-on':
-        case 'pull-off': if(targetFreq) osc.frequency.exponentialRampToValueAtTime(targetFreq, startTime+noteDuration*0.3); gain.gain.setValueAtTime(0,startTime); gain.gain.linearRampToValueAtTime(baseVol*0.8,startTime+0.005); gain.gain.exponentialRampToValueAtTime(0.01,startTime+noteDuration); break;
-        case 'slide': if(targetFreq) osc.frequency.exponentialRampToValueAtTime(targetFreq, startTime+noteDuration*0.8); gain.gain.setValueAtTime(0,startTime); gain.gain.linearRampToValueAtTime(baseVol,startTime+0.01); gain.gain.exponentialRampToValueAtTime(0.01,startTime+noteDuration); break;
-        case 'vibrato':
-        case 'harsh-vibrato': { const lfo=ctx.createOscillator(); const lfoGain=ctx.createGain(); lfo.frequency.setValueAtTime(technique==='harsh-vibrato'?7:5,startTime); lfoGain.gain.setValueAtTime(technique==='harsh-vibrato'?25:15,startTime); lfo.connect(lfoGain); lfoGain.connect(osc.frequency); lfo.start(startTime); lfo.stop(startTime+noteDuration); this._activeOscillators.push({oscillator:lfo,gainNode:lfoGain}); gain.gain.setValueAtTime(0,startTime); gain.gain.linearRampToValueAtTime(baseVol,startTime+0.01); gain.gain.exponentialRampToValueAtTime(0.01,startTime+noteDuration); break; }
-        case 'tap': gain.gain.setValueAtTime(0,startTime); gain.gain.linearRampToValueAtTime(baseVol*1.2,startTime+0.001); gain.gain.exponentialRampToValueAtTime(0.01,startTime+noteDuration*0.8); break;
-        default: gain.gain.setValueAtTime(0,startTime); gain.gain.linearRampToValueAtTime(baseVol,startTime+0.01); gain.gain.exponentialRampToValueAtTime(0.01,startTime+noteDuration*0.9); break;
+    // ===== Improved Electric Guitar (oscillator-based, no feedback) =====
+    _createElectricGuitar(ctx, frequency, startTime, dur, technique, targetFreq, stringNum = 3) {
+      // Multi-oscillator approach for rich guitar tone
+      const harmonics = [1, 2, 3, 4, 5];
+      const harmonicAmps = [0.25, 0.15, 0.08, 0.04, 0.02];
+      const types = ['sawtooth', 'sawtooth', 'triangle', 'sine', 'sine'];
+      
+      // Brightness varies by string (higher strings = brighter)
+      const brightness = 1500 + (7 - (stringNum || 3)) * 400;
+      
+      harmonics.forEach((h, i) => {
+        const osc = ctx.createOscillator();
+        const oscGain = ctx.createGain();
+        const filt = ctx.createBiquadFilter();
+        
+        osc.type = types[i];
+        osc.frequency.setValueAtTime(frequency * h, startTime);
+        
+        // Slight detune for richness
+        if (i > 0) {
+          osc.detune.value = (Math.random() - 0.5) * 8;
+        }
+        
+        // Apply technique pitch modulations
+        this._applyTechniquePitch(osc, technique, frequency * h, targetFreq ? targetFreq * h : null, startTime, dur);
+        
+        // Filter for electric guitar character
+        filt.type = 'lowpass';
+        filt.frequency.value = brightness / h;
+        filt.Q.value = 0.7;
+        
+        // Pluck envelope - quick attack, moderate decay
+        const amp = harmonicAmps[i];
+        oscGain.gain.setValueAtTime(0, startTime);
+        oscGain.gain.linearRampToValueAtTime(amp, startTime + 0.003);
+        oscGain.gain.setTargetAtTime(amp * 0.6, startTime + 0.02, 0.05);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, startTime + dur);
+        
+        osc.connect(filt);
+        filt.connect(oscGain);
+        oscGain.connect(ctx.destination);
+        
+        osc.start(startTime);
+        osc.stop(startTime + dur + 0.05);
+        this._activeOscillators.push({ oscillator: osc, gainNode: oscGain });
+      });
+      
+      // Add pluck transient (noise burst)
+      this._addPluckNoise(ctx, startTime, 0.008, 0.12, brightness);
+      
+      // Add vibrato if needed
+      if (technique === 'vibrato' || technique === 'harsh-vibrato') {
+        // Vibrato is handled per-oscillator via technique
       }
     }
-    _createElectricGuitar(ctx,frequency,startTime,dur,tech,targetFreq){ const osc=ctx.createOscillator(); const gain=ctx.createGain(); const filt=ctx.createBiquadFilter(); osc.type='sawtooth'; filt.type='lowpass'; filt.frequency.value=2000; this._applyTechnique(osc,gain,frequency,targetFreq,startTime,dur,tech,0.3); osc.connect(filt); filt.connect(gain); gain.connect(ctx.destination); return {oscillator:osc,gainNode:gain}; }
-    _createAcousticGuitar(ctx,frequency,startTime,dur,tech,targetFreq){ const osc1=ctx.createOscillator(); const osc2=ctx.createOscillator(); const gainMain=ctx.createGain(); const master=ctx.createGain(); osc1.type='triangle'; osc2.type='sine'; osc2.detune.value=3; const g1=ctx.createGain(); const g2=ctx.createGain(); g1.gain.value=0.6; g2.gain.value=0.4; this._applyTechnique(osc1,gainMain,frequency,targetFreq,startTime,dur,tech,0.25); osc2.frequency.setValueAtTime(frequency,startTime); if(targetFreq) osc2.frequency.exponentialRampToValueAtTime(targetFreq,startTime+dur*0.6); osc1.connect(g1); osc2.connect(g2); g1.connect(gainMain); g2.connect(gainMain); gainMain.connect(master); master.connect(ctx.destination); osc2.start(startTime); osc2.stop(startTime+dur); this._activeOscillators.push({oscillator:osc2,gainNode:g2}); return {oscillator:osc1,gainNode:master}; }
-    _createBass(ctx,frequency,startTime,dur,tech,targetFreq){ const osc=ctx.createOscillator(); const sub=ctx.createOscillator(); const g=ctx.createGain(); const subG=ctx.createGain(); const master=ctx.createGain(); const filt=ctx.createBiquadFilter(); osc.type='sine'; sub.type='sine'; filt.type='lowpass'; filt.frequency.value=800; filt.Q.value=1; g.gain.value=0.7; subG.gain.value=0.3; this._applyTechnique(osc,master,frequency,targetFreq,startTime,dur,tech,0.4); sub.frequency.setValueAtTime(frequency*0.5,startTime); if(targetFreq) sub.frequency.exponentialRampToValueAtTime(targetFreq*0.5,startTime+dur*0.6); osc.connect(g); sub.connect(subG); g.connect(filt); subG.connect(filt); filt.connect(master); master.connect(ctx.destination); sub.start(startTime); sub.stop(startTime+dur); this._activeOscillators.push({oscillator:sub,gainNode:subG}); return {oscillator:osc,gainNode:master}; }
-    _createPiano(ctx,frequency,startTime,dur,tech,targetFreq){ const master=ctx.createGain(); const harmonics=[1,2,3,4]; const amps=[1.0,0.5,0.25,0.125]; harmonics.forEach((h,i)=>{ const o=ctx.createOscillator(); const g=ctx.createGain(); o.type='sine'; o.frequency.setValueAtTime(frequency*h,startTime); if(targetFreq) o.frequency.exponentialRampToValueAtTime(targetFreq*h,startTime+dur*0.6); g.gain.setValueAtTime(0,startTime); g.gain.linearRampToValueAtTime(0.15*amps[i],startTime+0.002); g.gain.exponentialRampToValueAtTime(0.01,startTime+dur*0.7); g.gain.linearRampToValueAtTime(0,startTime+dur); o.connect(g); g.connect(master); o.start(startTime); o.stop(startTime+dur); this._activeOscillators.push({oscillator:o,gainNode:g}); }); master.connect(ctx.destination); }
-    _createSynthLead(ctx,frequency,startTime,dur,tech,targetFreq){ const osc=ctx.createOscillator(); const gain=ctx.createGain(); const filt=ctx.createBiquadFilter(); osc.type='triangle'; filt.type='lowpass'; filt.frequency.setValueAtTime(frequency*4,startTime); filt.frequency.exponentialRampToValueAtTime(frequency*2,startTime+dur*0.3); filt.Q.value=5; this._applyTechnique(osc,gain,frequency,targetFreq,startTime,dur,tech,0.35); osc.connect(filt); filt.connect(gain); gain.connect(ctx.destination); return {oscillator:osc,gainNode:gain}; }
+
+    // ===== Improved Acoustic Guitar =====
+    _createAcousticGuitar(ctx, frequency, startTime, dur, technique, targetFreq, stringNum = 3) {
+      // Warmer, rounder tone than electric
+      const harmonics = [1, 2, 3, 4, 5, 6];
+      const harmonicAmps = [0.22, 0.18, 0.10, 0.05, 0.03, 0.015];
+      
+      const brightness = 2500 + (7 - (stringNum || 3)) * 300;
+      
+      harmonics.forEach((h, i) => {
+        const osc = ctx.createOscillator();
+        const oscGain = ctx.createGain();
+        const filt = ctx.createBiquadFilter();
+        
+        // Mix of sine and triangle for acoustic warmth
+        osc.type = i < 2 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(frequency * h, startTime);
+        
+        // Slight chorus detune
+        if (i > 0) {
+          osc.detune.value = (Math.random() - 0.5) * 5;
+        }
+        
+        this._applyTechniquePitch(osc, technique, frequency * h, targetFreq ? targetFreq * h : null, startTime, dur);
+        
+        // Body resonance simulation
+        filt.type = 'peaking';
+        filt.frequency.value = 200 + h * 80;
+        filt.Q.value = 1;
+        filt.gain.value = 2;
+        
+        // Softer envelope with longer sustain
+        const amp = harmonicAmps[i];
+        oscGain.gain.setValueAtTime(0, startTime);
+        oscGain.gain.linearRampToValueAtTime(amp, startTime + 0.006);
+        oscGain.gain.setTargetAtTime(amp * 0.4, startTime + 0.05, 0.12);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, startTime + dur);
+        
+        osc.connect(filt);
+        filt.connect(oscGain);
+        oscGain.connect(ctx.destination);
+        
+        osc.start(startTime);
+        osc.stop(startTime + dur + 0.05);
+        this._activeOscillators.push({ oscillator: osc, gainNode: oscGain });
+      });
+      
+      // Softer pluck for acoustic
+      this._addPluckNoise(ctx, startTime, 0.012, 0.08, brightness * 0.7);
+    }
+
+    // ===== Improved Bass =====
+    _createBass(ctx, frequency, startTime, dur, technique, targetFreq) {
+      // Fundamental + sub-octave for thick bass
+      const tones = [
+        { ratio: 0.5, amp: 0.15, type: 'sine' },   // Sub-octave
+        { ratio: 1, amp: 0.3, type: 'sine' },      // Fundamental
+        { ratio: 2, amp: 0.08, type: 'triangle' }, // Octave
+        { ratio: 3, amp: 0.03, type: 'sine' }      // Fifth
+      ];
+      
+      tones.forEach(tone => {
+        const osc = ctx.createOscillator();
+        const oscGain = ctx.createGain();
+        const filt = ctx.createBiquadFilter();
+        
+        osc.type = tone.type;
+        osc.frequency.setValueAtTime(frequency * tone.ratio, startTime);
+        
+        this._applyTechniquePitch(osc, technique, frequency * tone.ratio, 
+          targetFreq ? targetFreq * tone.ratio : null, startTime, dur);
+        
+        // Bass lowpass
+        filt.type = 'lowpass';
+        filt.frequency.value = 800;
+        filt.Q.value = 0.5;
+        
+        // Punchy envelope
+        oscGain.gain.setValueAtTime(0, startTime);
+        oscGain.gain.linearRampToValueAtTime(tone.amp, startTime + 0.008);
+        oscGain.gain.setTargetAtTime(tone.amp * 0.7, startTime + 0.04, 0.1);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, startTime + dur);
+        
+        osc.connect(filt);
+        filt.connect(oscGain);
+        oscGain.connect(ctx.destination);
+        
+        osc.start(startTime);
+        osc.stop(startTime + dur + 0.05);
+        this._activeOscillators.push({ oscillator: osc, gainNode: oscGain });
+      });
+      
+      // Subtle finger/pick attack
+      this._addPluckNoise(ctx, startTime, 0.006, 0.06, 400);
+    }
+
+    // ===== Improved Piano =====
+    _createPiano(ctx, frequency, startTime, dur, technique, targetFreq) {
+      const harmonics = [1, 2, 3, 4, 5, 6, 7, 8];
+      const harmonicAmps = [1.0, 0.5, 0.33, 0.25, 0.2, 0.15, 0.1, 0.08];
+      const detunes = [0, 1, 0, -1, 1, -1, 0, 1]; // Slight beating for warmth
+      
+      harmonics.forEach((h, i) => {
+        const osc = ctx.createOscillator();
+        const oscGain = ctx.createGain();
+        
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(frequency * h, startTime);
+        osc.detune.value = detunes[i];
+        
+        // Piano-style envelope: instant attack, long decay
+        const amp = harmonicAmps[i] * 0.1;
+        // Higher harmonics decay faster
+        const decayRate = 0.3 + i * 0.08;
+        
+        oscGain.gain.setValueAtTime(0, startTime);
+        oscGain.gain.linearRampToValueAtTime(amp, startTime + 0.002);
+        oscGain.gain.setTargetAtTime(amp * 0.5, startTime + 0.03, 0.15);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, startTime + Math.max(0.05, dur * (1 - decayRate)));
+        
+        osc.connect(oscGain);
+        oscGain.connect(ctx.destination);
+        
+        osc.start(startTime);
+        osc.stop(startTime + dur + 0.1);
+        this._activeOscillators.push({ oscillator: osc, gainNode: oscGain });
+      });
+      
+      // Hammer attack noise
+      this._addPluckNoise(ctx, startTime, 0.004, 0.15, 3000);
+    }
+
+    // ===== Synth Lead =====
+    _createSynthLead(ctx, frequency, startTime, dur, technique, targetFreq) {
+      const detunes = [-8, 0, 8];
+      const types = ['sawtooth', 'square', 'sawtooth'];
+      const amps = [0.12, 0.06, 0.12];
+      
+      // Filter with sweep
+      const masterFilter = ctx.createBiquadFilter();
+      masterFilter.type = 'lowpass';
+      masterFilter.Q.value = 6;
+      masterFilter.frequency.setValueAtTime(frequency * 5, startTime);
+      masterFilter.frequency.exponentialRampToValueAtTime(frequency * 2, startTime + dur * 0.4);
+      masterFilter.connect(ctx.destination);
+      
+      detunes.forEach((d, i) => {
+        const osc = ctx.createOscillator();
+        const oscGain = ctx.createGain();
+        
+        osc.type = types[i];
+        osc.frequency.setValueAtTime(frequency, startTime);
+        osc.detune.value = d;
+        
+        this._applyTechniquePitch(osc, technique, frequency, targetFreq, startTime, dur);
+        
+        // Synth envelope
+        oscGain.gain.setValueAtTime(0, startTime);
+        oscGain.gain.linearRampToValueAtTime(amps[i], startTime + 0.015);
+        oscGain.gain.setTargetAtTime(amps[i] * 0.75, startTime + 0.1, 0.1);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, startTime + dur);
+        
+        osc.connect(oscGain);
+        oscGain.connect(masterFilter);
+        
+        osc.start(startTime);
+        osc.stop(startTime + dur + 0.05);
+        this._activeOscillators.push({ oscillator: osc, gainNode: oscGain });
+      });
+    }
+
+    // ===== Helper: Apply technique pitch modulations =====
+    _applyTechniquePitch(osc, technique, frequency, targetFreq, startTime, dur) {
+      if (technique === 'bend' && targetFreq) {
+        osc.frequency.exponentialRampToValueAtTime(targetFreq, startTime + dur * 0.5);
+      } else if ((technique === 'hammer-on' || technique === 'pull-off') && targetFreq) {
+        osc.frequency.setValueAtTime(frequency, startTime);
+        osc.frequency.exponentialRampToValueAtTime(targetFreq, startTime + dur * 0.15);
+      } else if (technique === 'slide' && targetFreq) {
+        osc.frequency.exponentialRampToValueAtTime(targetFreq, startTime + dur * 0.7);
+      } else if (technique === 'vibrato') {
+        // Add vibrato LFO
+        const ctx = osc.context;
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.value = 5;
+        lfoGain.gain.value = frequency * 0.02; // 2% pitch variation
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+        lfo.start(startTime);
+        lfo.stop(startTime + dur);
+        this._activeOscillators.push({ oscillator: lfo });
+      } else if (technique === 'harsh-vibrato') {
+        const ctx = osc.context;
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.value = 7;
+        lfoGain.gain.value = frequency * 0.04; // 4% pitch variation
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+        lfo.start(startTime);
+        lfo.stop(startTime + dur);
+        this._activeOscillators.push({ oscillator: lfo });
+      }
+    }
+
+    // ===== Helper: Add pluck/attack noise =====
+    _addPluckNoise(ctx, startTime, duration, amp, filterFreq) {
+      const bufferSize = Math.ceil(ctx.sampleRate * duration);
+      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const noiseData = noiseBuffer.getChannelData(0);
+      
+      for (let i = 0; i < bufferSize; i++) {
+        noiseData[i] = (Math.random() * 2 - 1);
+      }
+      
+      const noiseSource = ctx.createBufferSource();
+      noiseSource.buffer = noiseBuffer;
+      
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(amp, startTime);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+      
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.value = filterFreq;
+      
+      noiseSource.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(ctx.destination);
+      
+      noiseSource.start(startTime);
+      noiseSource.stop(startTime + duration + 0.01);
+      this._activeOscillators.push({ noiseSource });
+    }
+
+    // ===== Muted note (ghost note) =====
+    _createMutedNote(ctx, startTime, dur) {
+      const bufferSize = Math.ceil(ctx.sampleRate * 0.03);
+      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const noiseData = noiseBuffer.getChannelData(0);
+      
+      for (let i = 0; i < bufferSize; i++) {
+        noiseData[i] = (Math.random() * 2 - 1);
+      }
+      
+      const noiseSource = ctx.createBufferSource();
+      noiseSource.buffer = noiseBuffer;
+      
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.12, startTime);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.025);
+      
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 300;
+      filter.Q.value = 3;
+      
+      noiseSource.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(ctx.destination);
+      
+      noiseSource.start(startTime);
+      noiseSource.stop(startTime + 0.035);
+      this._activeOscillators.push({ noiseSource });
+    }
   }
 
   if(!customElements.get('vextab-midi-player')){

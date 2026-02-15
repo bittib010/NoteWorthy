@@ -22,13 +22,11 @@ tuning	standard, dropd, eb, E/5,B/4,G/4,D/4,A/3,E/3
 13. Add information on testing limited to Chrome only.
 14. Add a “dark mode” and other accessibility color themes that affects most if not all parts of the UI with a bunch of variables to tweak colors. A theme switcher and a theme editor would be good.
 15. Provide a “demo mode” with sample media and annotations for onboarding/testing.
-16. Guided walkthrough when first using the app by focusing on and explaining key UI elements and features.
-17. Use the Snap grid (if turned on) to create new annotations directly from the fretboard modal by clicking "add to next snap point"
+16. Use the Snap grid (if turned on) to create new annotations directly from the fretboard modal by clicking "add to next snap point"
     - If snap grid is disabled, the button for adding to next snap point should be disabled as well.
-18. Interactive direct annotation by clicking interactive fretboard.
+17. Interactive direct annotation by clicking interactive fretboard.
     - Clicking on the fretboard at a specific time position adds an annotation at that time for the selected string and fret.
     - Should respect snap-to-grid if enabled.
     - Provide visual feedback (e.g., highlight the clicked position briefly).
     - Update the annotation list and waveform view immediately after adding.
     - The fretboard exists in the static prototype but is not interactive yet. (located in the "interactive" tab)
-19. Tapping a note by adding the "t" articulation should be written before the note annotation like: `t4/3`. It is currently written after like `4t/3` which is not correct VexTab syntax.
